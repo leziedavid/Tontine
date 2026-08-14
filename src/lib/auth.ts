@@ -5,13 +5,14 @@ import { setCookie, deleteCookie } from '@/lib/cookies';
 /**
  * Interface representing the Decoded JWT Token payload.
  * Pas de champ `apiKey` — le JWT de cette app n'en a pas (contrairement à in-seach).
+ * Connexion par numéro de téléphone : `phone` est toujours présent, `email` est optionnel.
  */
 export interface DecodedToken {
     sub: string;       // userId
-    email: string;
+    phone: string;
+    email?: string;
     role: 'SUPER_ADMIN' | 'USER';
     fullName: string | null;
-    phone: string | null;
     exp: number;       // expiration timestamp
 }
 

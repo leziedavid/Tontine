@@ -3,6 +3,7 @@
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { Tabs as TabsPrimitive } from "radix-ui"
+import type { LucideIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 
@@ -75,6 +76,58 @@ function TabsTrigger({
   )
 }
 
+export interface TabIconItem {
+  value: string
+  label: string
+  icon: LucideIcon
+}
+
+/**
+ * Variante mobile des tabs classiques : mêmes TabsTrigger réels (même state Radix, donc
+ * strictement le même comportement de sélection/contenu/clavier/ARIA que la TabsList
+ * desktop) — seule la présentation change, en icônes rondes + libellé façon
+ * "quickActions" du dashboard (voir src/app/(dashboard)/dashboard/page.tsx). N'affecte
+ * jamais la logique de routage/permissions, qui reste portée par <Tabs>/<TabsContent>.
+ * À faire cohabiter avec une TabsList classique masquée en `md:hidden` réciproque
+ * (voir usages : `hidden md:flex` sur la TabsList desktop, `md:hidden` ici).
+ */
+function TabsIconList({
+  items,
+  className,
+}: {
+  items: TabIconItem[]
+  className?: string
+}) {
+  return (
+    <TabsList
+      variant="line"
+      className={cn(
+        // La TabsList de base fixe une hauteur h-9 pour l'orientation horizontale
+        // (tabsListVariants) — sans neutraliser explicitement cette même classe variant, les
+        // cercles de 56px débordent d'une boîte de 36px et toutes les marges autour restent
+        // calculées sur cette mauvaise hauteur (d'où le rendu "collé" au header/contenu).
+        "md:hidden group-data-[orientation=horizontal]/tabs:h-auto mt-2 mb-3 w-full justify-start gap-4 overflow-x-auto px-1 pt-4 pb-3 bg-transparent",
+        className
+      )}
+    >
+      {items.map((item) => (
+        <TabsTrigger
+          key={item.value}
+          value={item.value}
+          className="group/tabicon h-auto w-16 shrink-0 flex-col gap-2 rounded-none border-none bg-transparent px-0 py-0 after:hidden data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+        >
+          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-muted text-muted-foreground transition-colors group-data-[state=active]/tabicon:bg-primary group-data-[state=active]/tabicon:text-primary-foreground">
+            <item.icon className="h-6 w-6" />
+          </span>
+          <span className="line-clamp-1 max-w-16 text-center text-[11px] font-medium text-foreground/70 group-data-[state=active]/tabicon:text-foreground">
+            {item.label}
+          </span>
+        </TabsTrigger>
+      ))}
+    </TabsList>
+  )
+}
+
 function TabsContent({
   className,
   ...props
@@ -88,4 +141,4 @@ function TabsContent({
   )
 }
 
-export { Tabs, TabsList, TabsTrigger, TabsContent, tabsListVariants }
+export { Tabs, TabsList, TabsTrigger, TabsContent, TabsIconList, tabsListVariants }

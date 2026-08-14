@@ -46,6 +46,13 @@
   --glow-primary: rgba(176, 123, 94, 0.15);
   --glow-secondary: rgba(14, 76, 112, 0.12);
   --grid-color: rgba(0, 0, 0, 0.05);
+  --bg-gradient: radial-gradient(circle at 12% -10%, var(--glow-primary), transparent 45%),
+    radial-gradient(circle at 88% 110%, var(--glow-secondary), transparent 45%);
+
+  /* Glow de carte (.balance-card) — plus saturé que --bg-gradient, pensé pour une petite
+     surface plutôt qu'un fond de page entier. */
+  --balance-glow: radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--brand-primary) 30%, transparent), transparent 60%),
+    radial-gradient(circle at 0% 100%, color-mix(in srgb, var(--brand-secondary) 24%, transparent), transparent 55%);
 
   /* Skeleton shimmer highlight — voir .skeleton-shimmer plus bas */
   --shimmer-highlight: rgba(255, 255, 255, 0.8);
@@ -133,6 +140,11 @@
   --glow-primary: rgba(176, 123, 94, 0.08);
   --glow-secondary: rgba(14, 76, 112, 0.15);
   --grid-color: rgba(255, 255, 255, 0.03);
+  --bg-gradient: radial-gradient(circle at 12% -10%, var(--glow-primary), transparent 45%),
+    radial-gradient(circle at 88% 110%, var(--glow-secondary), transparent 45%);
+
+  --balance-glow: radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--brand-primary) 22%, transparent), transparent 60%),
+    radial-gradient(circle at 0% 100%, color-mix(in srgb, var(--brand-secondary) 26%, transparent), transparent 55%);
 
   /* Skeleton shimmer highlight - Dark Mode */
   --shimmer-highlight: rgba(255, 255, 255, 0.08);
@@ -157,6 +169,19 @@
     background-size: 24px 24px, 100% 100%;
     background-attachment: fixed;
     transition: background-color 0.5s ease, background-image 0.5s ease;
+  }
+
+  /* Carte "grand nombre" (soldes wallet, hero dashboard) — base commune de toutes les
+     BalanceCard : glow de marque en surimpression, coins généreux, transition douce entre
+     thèmes clair/sombre. */
+  .balance-card {
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--radius-3xl);
+    border: 1px solid var(--border);
+    background-color: var(--card);
+    background-image: var(--balance-glow);
+    transition: background-color 0.5s ease, border-color 0.5s ease;
   }
 
   /* Professional Hover & Lift Effects */
@@ -256,5 +281,14 @@
     background-image: linear-gradient(90deg, var(--muted) 25%, var(--shimmer-highlight) 50%, var(--muted) 75%);
     background-size: 200% 100%;
     animation: shimmer 1.8s ease-in-out infinite;
+  }
+
+  /* Marges de sécurité encoche/barre de gestes — PWA en mode standalone. */
+  .pb-safe {
+    padding-bottom: calc(env(safe-area-inset-bottom) + 1.5rem);
+  }
+
+  .pt-safe {
+    padding-top: env(safe-area-inset-top);
   }
 }

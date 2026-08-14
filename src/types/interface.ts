@@ -30,16 +30,22 @@ export type GroupCycleType = 'WEEKLY' | 'BI_WEEKLY' | 'MONTHLY' | 'CUSTOM';
 export type GroupStatus = 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
 export type RoundStatus = 'OPEN' | 'PARTIALLY_PAID' | 'COMPLETED' | 'CLOSED';
 export type FeeType = 'NONE' | 'FIXED' | 'PERCENTAGE';
+export type CycleStatus = 'ACTIVE' | 'CLOSED';
+export type BeneficiaryMode = 'MANUAL' | 'AUTOMATIC';
 
 // ─── Modèles ──────────────────────────────────────────────────────
 
 export interface User {
     id: string;
-    email: string;
-    phone: string | null;
+    email: string | null;
+    indicatif: string;
+    phone: string;
     fullName: string;
     role: Role;
     isActive: boolean;
+    lastLatitude: number | null;
+    lastLongitude: number | null;
+    lastLocationAt: string | null;
     createdAt: string;
     updatedAt: string;
 }
@@ -49,6 +55,9 @@ export interface Association {
     name: string;
     description: string | null;
     logoUrl: string | null;
+    phone: string | null;
+    email: string | null;
+    address: string | null;
     ownerId: string;
     isActive: boolean;
     createdAt: string;
@@ -67,22 +76,49 @@ export interface AssociationMember {
     joinedAt: string;
 }
 
+// Le groupe est un conteneur permanent (nom, membres, gestionnaires) — la configuration de
+// cotisation vit désormais sur ContributionCycle ("Ronde"), créé séparément.
 export interface Group {
     id: string;
     associationId: string;
     name: string;
     description: string | null;
-    cycleType: GroupCycleType;
-    frequencyDays: number | null;
-    amountPerCycle: number;
-    startDate: string;
-    totalRounds: number;
-    feeType: FeeType;
-    feeValue: number;
     status: GroupStatus;
     createdById: string;
     createdAt: string;
     updatedAt: string;
+}
+
+export interface MyGroup extends Group {
+    association: { id: string; name: string };
+    myPayoutOrder: number;
+    joinedAt: string;
+}
+
+export interface ContributionCycle {
+    id: string;
+    groupId: string;
+    cycleNumber: number;
+    cycleType: GroupCycleType;
+    frequencyDays: number | null;
+    amountPerCycle: number;
+    feeType: FeeType;
+    feeValue: number;
+    startDate: string;
+    beneficiaryMode: BeneficiaryMode;
+    status: CycleStatus;
+    closedAt: string | null;
+    createdById: string;
+    createdAt: string;
+    updatedAt: string;
+}
+
+// Champs calculés à la lecture côté backend (jamais stockés) — voir CyclesService.findOne.
+export interface ContributionCycleDetail extends ContributionCycle {
+    totalTours: number;
+    remainingTours: number;
+    estimatedEndDate: string;
+    nextBeneficiary: GroupMemberWithUser | null;
 }
 
 export interface GroupManager {
@@ -107,6 +143,7 @@ export interface GroupMember {
 export interface ContributionRound {
     id: string;
     groupId: string;
+    cycleId: string;
     roundNumber: number;
     scheduledDate: string;
     amountPerCycle: number;
@@ -193,8 +230,32 @@ export interface GroupMemberWithUser extends GroupMember {
     user: UserSummary;
 }
 
-export interface GroupWithRounds extends Group {
-    rounds: ContributionRound[];
+// ─── Invitations ────────────────────────────────────────────────
+
+export interface Invitation {
+    id: string;
+    token: string;
+    associationId: string;
+    groupId: string | null;
+    createdById: string;
+    expiresAt: string | null;
+    maxUses: number | null;
+    useCount: number;
+    revoked: boolean;
+    revokedAt: string | null;
+    createdAt: string;
+}
+
+export interface InvitationWithRelations extends Invitation {
+    group: { id: string; name: string } | null;
+    createdBy: { id: string; fullName: string };
+}
+
+export interface ResolveInvitationResult {
+    valid: boolean;
+    reason?: 'REVOKED' | 'EXPIRED' | 'MAX_USES_REACHED' | 'NOT_FOUND';
+    associationName: string | null;
+    groupName: string | null;
 }
 
 export interface RoundContributionWithMember extends RoundContribution {
@@ -223,6 +284,16 @@ export interface PayoutWithGroupMember extends Payout {
 
 // ─── Dashboard (payload branché par rôle, voir dashboard.service.ts) ──
 
+export interface MonthlyPoint {
+    date: string;
+    amount: number;
+}
+
+export interface DistributionPoint {
+    label: string;
+    value: number;
+}
+
 export interface SuperAdminDashboard {
     role: 'SUPER_ADMIN';
     stats: {
@@ -231,6 +302,12 @@ export interface SuperAdminDashboard {
         totalMembers: number;
         activeGroups: number;
         totalCollected: number;
+    };
+    charts: {
+        collectionsOverTime: MonthlyPoint[];
+        associationsDistribution: DistributionPoint[];
+        tontinesStatus: DistributionPoint[];
+        membersByAssociation: DistributionPoint[];
     };
 }
 
@@ -244,6 +321,11 @@ export interface ManagerDashboard {
         cagnottesADistribuer: number;
     };
     groups: { id: string; name: string; memberCount: number; openRounds: number }[];
+    charts: {
+        collectionsOverTime: MonthlyPoint[];
+        contributionsByTontine: { label: string; attendu: number; recu: number }[];
+        membersByTontine: DistributionPoint[];
+    };
 }
 
 export interface MemberDashboard {
@@ -252,6 +334,51 @@ export interface MemberDashboard {
     recentPayments: Payment[];
     upcomingRounds: { groupId: string; groupName: string; round: ContributionRound }[];
     receivedPayouts: Payout[];
+    charts: {
+        paymentsOverTime: MonthlyPoint[];
+        contributionsByTontine: DistributionPoint[];
+    };
 }
 
 export type DashboardSummary = SuperAdminDashboard | ManagerDashboard | MemberDashboard;
+
+// ─── Administration plateforme (SUPER_ADMIN uniquement) ────────────
+
+export interface AdminOrganization {
+    id: string;
+    name: string;
+    isActive: boolean;
+    createdAt: string;
+    memberCount: number;
+    groupCount: number;
+    owner: { id: string; fullName: string; phone: string; isActive: boolean };
+}
+
+// ─── Wallets (vues calculées, lecture seule — voir WalletService) ──
+
+export interface AssociationWallet {
+    balance: number;
+    entrees: number;
+    sorties: number;
+    cotisationsRecues: number;
+    fraisRecus: number;
+    cagnottesDistribuees: number;
+}
+
+export interface MemberWallet {
+    balance: number;
+    totalRecu: number;
+    totalVerse: number;
+    cotisationsPayees: number;
+    fraisPayes: number;
+}
+
+export interface WalletTransaction {
+    id: string;
+    type: 'IN' | 'OUT';
+    amount: number;
+    date: string;
+    groupName: string;
+    memberName: string;
+    note: string | null;
+}

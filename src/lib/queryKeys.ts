@@ -30,6 +30,7 @@ export const queryKeys = {
     all: ['groups'] as const,
     list: (params?: Record<string, unknown>) => ['groups', 'list', params] as const,
     detail: (id: string) => ['groups', 'detail', id] as const,
+    mine: ['groups', 'mine'] as const,
   },
 
   // ─── Rounds (grille de pointage) ───────────────────────────────
@@ -65,5 +66,13 @@ export const queryKeys = {
     all: ['notifications'] as const,
     list: (params?: Record<string, unknown>) => ['notifications', 'list', params] as const,
     detail: (id: string) => ['notifications', 'detail', id] as const,
+  },
+
+  // ─── Wallet (vues calculées) ───────────────────────────────────
+  wallet: {
+    mine: ['wallet', 'mine'] as const,
+    mineTransactions: ['wallet', 'mine', 'transactions'] as const,
+    association: (associationId: string) => ['wallet', 'association', associationId] as const,
+    associationTransactions: (associationId: string) => ['wallet', 'association', associationId, 'transactions'] as const,
   },
 } as const;

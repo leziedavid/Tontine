@@ -7,9 +7,12 @@ import {
     AssociationRole,
     User,
     Group,
-    GroupWithRounds,
+    MyGroup,
     GroupCycleType,
     FeeType,
+    BeneficiaryMode,
+    ContributionCycle,
+    ContributionCycleDetail,
     GroupManagerWithUser,
     GroupMemberWithUser,
     ContributionRoundWithContributions,
@@ -21,10 +24,34 @@ import {
     PayoutWithGroupMember,
     Notification,
     DashboardSummary,
+    Invitation,
+    InvitationWithRelations,
+    ResolveInvitationResult,
+    AdminOrganization,
+    AssociationWallet,
+    MemberWallet,
+    WalletTransaction,
 } from '@/types/interface';
 
 export const getBaseUrl = (): string => {
     return process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4010/api/v1';
+};
+
+export interface PaginationParams {
+    query?: string;
+    page?: number;
+    limit?: number;
+}
+
+// Construit une query string à partir des paramètres de pagination/recherche usuels —
+// évite de répéter le même URLSearchParams boilerplate sur chaque endpoint paginé.
+const buildQueryString = (params: PaginationParams): string => {
+    const qs = new URLSearchParams();
+    if (params.query) qs.set('query', params.query);
+    if (params.page !== undefined) qs.set('page', String(params.page));
+    if (params.limit !== undefined) qs.set('limit', String(params.limit));
+    const s = qs.toString();
+    return s ? `?${s}` : '';
 };
 
 // secureFetch: utilisé uniquement pour les routes protégées (JWT en cookie `token`)
@@ -60,14 +87,15 @@ export interface AuthTokens {
 }
 
 export interface RegisterPayload {
-    email: string;
+    indicatif: string;
+    phone: string;
     password: string;
     fullName: string;
-    phone?: string;
+    email?: string;
 }
 
 export interface LoginPayload {
-    email: string;
+    phone: string;
     password: string;
 }
 
@@ -109,6 +137,26 @@ export const getMe = async (): Promise<BaseResponse<User>> => {
     return await response.json();
 };
 
+export const updateMe = async (
+    data: { fullName?: string; phone?: string; indicatif?: string; email?: string },
+): Promise<BaseResponse<Omit<User, 'passwordHash'>>> => {
+    const response = await secureFetch(`${getBaseUrl()}/auth/me`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+    });
+    return await response.json();
+};
+
+export const updateMyLocation = async (
+    data: { latitude: number; longitude: number },
+): Promise<BaseResponse<{ id: string; lastLatitude: number; lastLongitude: number; lastLocationAt: string }>> => {
+    const response = await secureFetch(`${getBaseUrl()}/auth/me/location`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+    });
+    return await response.json();
+};
+
 // =====================
 // ASSOCIATIONS
 // =====================
@@ -116,11 +164,14 @@ export const getMe = async (): Promise<BaseResponse<User>> => {
 export interface CreateAssociationPayload {
     name: string;
     description?: string;
+    logoUrl?: string;
+    phone?: string;
+    email?: string;
+    address?: string;
 }
 
-export const getAssociations = async (query?: string): Promise<BaseResponse<Paginated<Association>>> => {
-    const qs = query ? `?query=${encodeURIComponent(query)}` : '';
-    const response = await secureFetch(`${getBaseUrl()}/associations${qs}`, { method: 'GET' });
+export const getAssociations = async (params: PaginationParams = {}): Promise<BaseResponse<Paginated<Association>>> => {
+    const response = await secureFetch(`${getBaseUrl()}/associations${buildQueryString(params)}`, { method: 'GET' });
     return await response.json();
 };
 
@@ -145,8 +196,11 @@ export const updateAssociation = async (id: string, data: CreateAssociationPaylo
     return await response.json();
 };
 
-export const getAssociationMembers = async (associationId: string): Promise<BaseResponse<Paginated<AssociationMemberWithUser>>> => {
-    const response = await secureFetch(`${getBaseUrl()}/associations/${associationId}/members`, { method: 'GET' });
+export const getAssociationMembers = async (
+    associationId: string,
+    params: PaginationParams = {},
+): Promise<BaseResponse<Paginated<AssociationMemberWithUser>>> => {
+    const response = await secureFetch(`${getBaseUrl()}/associations/${associationId}/members${buildQueryString(params)}`, { method: 'GET' });
     return await response.json();
 };
 
@@ -178,6 +232,98 @@ export const removeAssociationMember = async (associationId: string, memberId: s
     return await response.json();
 };
 
+export interface CreateAssociationUserPayload {
+    indicatif?: string;
+    phone: string;
+    fullName: string;
+    email?: string;
+}
+
+// Création directe d'un compte GESTIONNAIRE (PRESIDENT uniquement) — mot de passe par défaut
+// fixé côté backend ('@1234'), pas de sélecteur de rôle, réutilise la logique téléphone du
+// formulaire Register.
+export const createAssociationManager = async (
+    associationId: string,
+    data: CreateAssociationUserPayload,
+): Promise<BaseResponse<AssociationMemberWithUser>> => {
+    const response = await secureFetch(`${getBaseUrl()}/associations/${associationId}/managers`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+    });
+    return await response.json();
+};
+
+// Création directe d'un compte MEMBRE (PRESIDENT ou GESTIONNAIRE), avec rattachement optionnel
+// à un groupe existant (payoutOrder calculé automatiquement côté backend).
+export const createAssociationMemberAccount = async (
+    associationId: string,
+    data: CreateAssociationUserPayload & { groupId?: string },
+): Promise<BaseResponse<AssociationMemberWithUser>> => {
+    const response = await secureFetch(`${getBaseUrl()}/associations/${associationId}/members/create`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+    });
+    return await response.json();
+};
+
+export const updateAssociationMemberProfile = async (
+    associationId: string,
+    memberId: string,
+    data: { fullName?: string; phone?: string; indicatif?: string; email?: string },
+): Promise<BaseResponse<{ id: string; fullName: string; phone: string; indicatif: string; email: string | null }>> => {
+    const response = await secureFetch(`${getBaseUrl()}/associations/${associationId}/members/${memberId}/profile`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+    });
+    return await response.json();
+};
+
+// =====================
+// INVITATIONS
+// =====================
+
+export const createInvitation = async (
+    associationId: string,
+    data: { groupId?: string; expiresAt?: string; maxUses?: number },
+): Promise<BaseResponse<Invitation>> => {
+    const response = await secureFetch(`${getBaseUrl()}/associations/${associationId}/invitations`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+    });
+    return await response.json();
+};
+
+export const getInvitations = async (
+    associationId: string,
+    params: PaginationParams = {},
+): Promise<BaseResponse<Paginated<InvitationWithRelations>>> => {
+    const response = await secureFetch(`${getBaseUrl()}/associations/${associationId}/invitations${buildQueryString(params)}`, { method: 'GET' });
+    return await response.json();
+};
+
+export const revokeInvitation = async (associationId: string, invitationId: string): Promise<BaseResponse<null>> => {
+    const response = await secureFetch(`${getBaseUrl()}/associations/${associationId}/invitations/${invitationId}`, { method: 'DELETE' });
+    return await response.json();
+};
+
+// Routes publiques — l'invité n'est pas encore authentifié, pas de secureFetch/Bearer.
+export const resolveInvitation = async (token: string): Promise<BaseResponse<ResolveInvitationResult>> => {
+    const response = await fetch(`${getBaseUrl()}/invitations/${token}`, { method: 'GET' });
+    return await response.json();
+};
+
+export const redeemInvitation = async (
+    token: string,
+    data: { indicatif?: string; phone: string; password: string; fullName: string; email?: string },
+): Promise<BaseResponse<AuthTokens>> => {
+    const response = await fetch(`${getBaseUrl()}/invitations/${token}/redeem`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+    });
+    return await response.json();
+};
+
 // =====================
 // GROUPS (TONTINES)
 // =====================
@@ -185,19 +331,15 @@ export const removeAssociationMember = async (associationId: string, memberId: s
 export interface CreateGroupPayload {
     name: string;
     description?: string;
-    cycleType: GroupCycleType;
-    frequencyDays?: number;
-    amountPerCycle: number;
-    startDate: string;
-    totalRounds?: number;
-    endDate?: string;
-    feeType?: FeeType;
-    feeValue?: number;
 }
 
-export const getGroups = async (associationId: string, query?: string): Promise<BaseResponse<Paginated<Group>>> => {
-    const qs = query ? `?query=${encodeURIComponent(query)}` : '';
-    const response = await secureFetch(`${getBaseUrl()}/associations/${associationId}/groups${qs}`, { method: 'GET' });
+export const getGroups = async (associationId: string, params: PaginationParams = {}): Promise<BaseResponse<Paginated<Group>>> => {
+    const response = await secureFetch(`${getBaseUrl()}/associations/${associationId}/groups${buildQueryString(params)}`, { method: 'GET' });
+    return await response.json();
+};
+
+export const getMyGroups = async (): Promise<BaseResponse<MyGroup[]>> => {
+    const response = await secureFetch(`${getBaseUrl()}/groups/me`, { method: 'GET' });
     return await response.json();
 };
 
@@ -209,14 +351,14 @@ export const createGroup = async (associationId: string, data: CreateGroupPayloa
     return await response.json();
 };
 
-export const getGroup = async (groupId: string): Promise<BaseResponse<GroupWithRounds>> => {
+export const getGroup = async (groupId: string): Promise<BaseResponse<Group>> => {
     const response = await secureFetch(`${getBaseUrl()}/groups/${groupId}`, { method: 'GET' });
     return await response.json();
 };
 
 export const updateGroup = async (
     groupId: string,
-    data: Partial<Pick<CreateGroupPayload, 'name' | 'description' | 'feeType' | 'feeValue'>>,
+    data: Partial<Pick<CreateGroupPayload, 'name' | 'description'>>,
 ): Promise<BaseResponse<Group>> => {
     const response = await secureFetch(`${getBaseUrl()}/groups/${groupId}`, {
         method: 'PATCH',
@@ -225,8 +367,91 @@ export const updateGroup = async (
     return await response.json();
 };
 
-export const getGroupManagers = async (groupId: string): Promise<BaseResponse<GroupManagerWithUser[]>> => {
-    const response = await secureFetch(`${getBaseUrl()}/groups/${groupId}/managers`, { method: 'GET' });
+export const deleteGroup = async (groupId: string): Promise<BaseResponse<null>> => {
+    const response = await secureFetch(`${getBaseUrl()}/groups/${groupId}`, { method: 'DELETE' });
+    return await response.json();
+};
+
+export const removeGroupMember = async (groupId: string, groupMemberId: string): Promise<BaseResponse<GroupMemberWithUser>> => {
+    const response = await secureFetch(`${getBaseUrl()}/groups/${groupId}/members/${groupMemberId}`, { method: 'DELETE' });
+    return await response.json();
+};
+
+// =====================
+// RONDES (ContributionCycle)
+// =====================
+
+export interface CreateCyclePayload {
+    cycleType: GroupCycleType;
+    frequencyDays?: number;
+    amountPerCycle: number;
+    startDate: string;
+    feeType?: FeeType;
+    feeValue?: number;
+    beneficiaryMode?: BeneficiaryMode;
+}
+
+export const createCycle = async (groupId: string, data: CreateCyclePayload): Promise<BaseResponse<ContributionCycle>> => {
+    const response = await secureFetch(`${getBaseUrl()}/groups/${groupId}/cycles`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+    });
+    return await response.json();
+};
+
+export const getCycles = async (groupId: string): Promise<BaseResponse<ContributionCycle[]>> => {
+    const response = await secureFetch(`${getBaseUrl()}/groups/${groupId}/cycles`, { method: 'GET' });
+    return await response.json();
+};
+
+export const getCycle = async (cycleId: string): Promise<BaseResponse<ContributionCycleDetail>> => {
+    const response = await secureFetch(`${getBaseUrl()}/cycles/${cycleId}`, { method: 'GET' });
+    return await response.json();
+};
+
+export const closeCycle = async (cycleId: string): Promise<BaseResponse<ContributionCycle>> => {
+    const response = await secureFetch(`${getBaseUrl()}/cycles/${cycleId}/close`, { method: 'PATCH' });
+    return await response.json();
+};
+
+export const updateCycleFee = async (
+    cycleId: string,
+    data: { feeType: FeeType; feeValue: number },
+): Promise<BaseResponse<ContributionCycle>> => {
+    const response = await secureFetch(`${getBaseUrl()}/cycles/${cycleId}/fee`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+    });
+    return await response.json();
+};
+
+export const updateCycle = async (
+    cycleId: string,
+    data: { amountPerCycle?: number; feeType?: FeeType; feeValue?: number; beneficiaryMode?: BeneficiaryMode },
+): Promise<BaseResponse<ContributionCycle>> => {
+    const response = await secureFetch(`${getBaseUrl()}/cycles/${cycleId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+    });
+    return await response.json();
+};
+
+export const setCycleNextBeneficiary = async (
+    cycleId: string,
+    groupMemberId: string,
+): Promise<BaseResponse<ContributionCycleDetail>> => {
+    const response = await secureFetch(`${getBaseUrl()}/cycles/${cycleId}/next-beneficiary`, {
+        method: 'PATCH',
+        body: JSON.stringify({ groupMemberId }),
+    });
+    return await response.json();
+};
+
+export const getGroupManagers = async (
+    groupId: string,
+    params: PaginationParams = {},
+): Promise<BaseResponse<Paginated<GroupManagerWithUser>>> => {
+    const response = await secureFetch(`${getBaseUrl()}/groups/${groupId}/managers${buildQueryString(params)}`, { method: 'GET' });
     return await response.json();
 };
 
@@ -243,8 +468,11 @@ export const revokeGroupManager = async (groupId: string, userId: string): Promi
     return await response.json();
 };
 
-export const getGroupMembers = async (groupId: string): Promise<BaseResponse<GroupMemberWithUser[]>> => {
-    const response = await secureFetch(`${getBaseUrl()}/groups/${groupId}/members`, { method: 'GET' });
+export const getGroupMembers = async (
+    groupId: string,
+    params: PaginationParams = {},
+): Promise<BaseResponse<Paginated<GroupMemberWithUser>>> => {
+    const response = await secureFetch(`${getBaseUrl()}/groups/${groupId}/members${buildQueryString(params)}`, { method: 'GET' });
     return await response.json();
 };
 
@@ -325,8 +553,10 @@ export const getContributionPayments = async (roundContributionId: string): Prom
     return await response.json();
 };
 
-export const getMyPayments = async (): Promise<BaseResponse<(Payment & { roundContribution: RoundContribution })[]>> => {
-    const response = await secureFetch(`${getBaseUrl()}/payments/me`, { method: 'GET' });
+export const getMyPayments = async (
+    params: PaginationParams = {},
+): Promise<BaseResponse<Paginated<Payment & { roundContribution: RoundContribution }>>> => {
+    const response = await secureFetch(`${getBaseUrl()}/payments/me${buildQueryString(params)}`, { method: 'GET' });
     return await response.json();
 };
 
@@ -349,13 +579,16 @@ export const disbursePayout = async (payoutId: string): Promise<BaseResponse<Pay
     return await response.json();
 };
 
-export const getGroupPayouts = async (groupId: string): Promise<BaseResponse<PayoutWithGroupMember[]>> => {
-    const response = await secureFetch(`${getBaseUrl()}/groups/${groupId}/payouts`, { method: 'GET' });
+export const getGroupPayouts = async (
+    groupId: string,
+    params: PaginationParams = {},
+): Promise<BaseResponse<Paginated<PayoutWithGroupMember>>> => {
+    const response = await secureFetch(`${getBaseUrl()}/groups/${groupId}/payouts${buildQueryString(params)}`, { method: 'GET' });
     return await response.json();
 };
 
-export const getMyPayouts = async (): Promise<BaseResponse<Payout[]>> => {
-    const response = await secureFetch(`${getBaseUrl()}/payouts/me`, { method: 'GET' });
+export const getMyPayouts = async (params: PaginationParams = {}): Promise<BaseResponse<Paginated<Payout>>> => {
+    const response = await secureFetch(`${getBaseUrl()}/payouts/me${buildQueryString(params)}`, { method: 'GET' });
     return await response.json();
 };
 
@@ -363,8 +596,8 @@ export const getMyPayouts = async (): Promise<BaseResponse<Payout[]>> => {
 // NOTIFICATIONS
 // =====================
 
-export const getNotifications = async (): Promise<BaseResponse<Paginated<Notification>>> => {
-    const response = await secureFetch(`${getBaseUrl()}/notifications`, { method: 'GET' });
+export const getNotifications = async (params: PaginationParams = {}): Promise<BaseResponse<Paginated<Notification>>> => {
+    const response = await secureFetch(`${getBaseUrl()}/notifications${buildQueryString(params)}`, { method: 'GET' });
     return await response.json();
 };
 
@@ -379,10 +612,109 @@ export const markAllNotificationsRead = async (): Promise<BaseResponse<null>> =>
 };
 
 // =====================
+// PUSH
+// =====================
+
+export interface PushSubscriptionRecord {
+    id: string;
+    userId: string;
+    token: string;
+    device: string | null;
+    isActive: boolean;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export const subscribePush = async (data: { token: string; device?: string }): Promise<BaseResponse<PushSubscriptionRecord>> => {
+    const response = await secureFetch(`${getBaseUrl()}/push/subscribe`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+    });
+    return await response.json();
+};
+
+export const getMyPushSubscriptions = async (): Promise<BaseResponse<PushSubscriptionRecord[]>> => {
+    const response = await secureFetch(`${getBaseUrl()}/push/subscriptions`, { method: 'GET' });
+    return await response.json();
+};
+
+export const togglePushSubscription = async (token: string, isActive: boolean): Promise<BaseResponse<PushSubscriptionRecord>> => {
+    const response = await secureFetch(`${getBaseUrl()}/push/toggle`, {
+        method: 'PATCH',
+        body: JSON.stringify({ token, isActive }),
+    });
+    return await response.json();
+};
+
+export const unsubscribePush = async (token: string): Promise<BaseResponse<null>> => {
+    const response = await secureFetch(`${getBaseUrl()}/push/unsubscribe`, {
+        method: 'DELETE',
+        body: JSON.stringify({ token }),
+    });
+    return await response.json();
+};
+
+// =====================
 // DASHBOARD
 // =====================
 
 export const getDashboardSummary = async (): Promise<BaseResponse<DashboardSummary>> => {
     const response = await secureFetch(`${getBaseUrl()}/dashboard/summary`, { method: 'GET' });
+    return await response.json();
+};
+
+// =====================
+// ADMIN (SUPER_ADMIN uniquement)
+// =====================
+
+export const getAdminOrganizations = async (params: PaginationParams = {}): Promise<BaseResponse<Paginated<AdminOrganization>>> => {
+    const response = await secureFetch(`${getBaseUrl()}/admin/organizations${buildQueryString(params)}`, { method: 'GET' });
+    return await response.json();
+};
+
+export const suspendOrganization = async (id: string): Promise<BaseResponse<Association>> => {
+    const response = await secureFetch(`${getBaseUrl()}/admin/organizations/${id}/suspend`, { method: 'PATCH' });
+    return await response.json();
+};
+
+export const reactivateOrganization = async (id: string): Promise<BaseResponse<Association>> => {
+    const response = await secureFetch(`${getBaseUrl()}/admin/organizations/${id}/reactivate`, { method: 'PATCH' });
+    return await response.json();
+};
+
+export const suspendUser = async (id: string): Promise<BaseResponse<User>> => {
+    const response = await secureFetch(`${getBaseUrl()}/admin/users/${id}/suspend`, { method: 'PATCH' });
+    return await response.json();
+};
+
+export const reactivateUser = async (id: string): Promise<BaseResponse<User>> => {
+    const response = await secureFetch(`${getBaseUrl()}/admin/users/${id}/reactivate`, { method: 'PATCH' });
+    return await response.json();
+};
+
+// =====================
+// WALLET (vues calculées, lecture seule)
+// =====================
+
+export const getAssociationWallet = async (associationId: string): Promise<BaseResponse<AssociationWallet>> => {
+    const response = await secureFetch(`${getBaseUrl()}/associations/${associationId}/wallet`, { method: 'GET' });
+    return await response.json();
+};
+
+export const getAssociationWalletTransactions = async (
+    associationId: string,
+    params: PaginationParams = {},
+): Promise<BaseResponse<Paginated<WalletTransaction>>> => {
+    const response = await secureFetch(`${getBaseUrl()}/associations/${associationId}/wallet/transactions${buildQueryString(params)}`, { method: 'GET' });
+    return await response.json();
+};
+
+export const getMyWallet = async (): Promise<BaseResponse<MemberWallet>> => {
+    const response = await secureFetch(`${getBaseUrl()}/users/me/wallet`, { method: 'GET' });
+    return await response.json();
+};
+
+export const getMyWalletTransactions = async (params: PaginationParams = {}): Promise<BaseResponse<Paginated<WalletTransaction>>> => {
+    const response = await secureFetch(`${getBaseUrl()}/users/me/wallet/transactions${buildQueryString(params)}`, { method: 'GET' });
     return await response.json();
 };

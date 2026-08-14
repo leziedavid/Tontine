@@ -1,24 +1,24 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, CheckCircle2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { CheckCircle2 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PageTransition } from "@/components/ui/page-transition";
+import BackButton from "@/components/ui/back-button";
 import { getPayment } from "@/lib/api";
 import { queryKeys } from "@/lib/queryKeys";
 
 export default function PaymentReceiptPage() {
     const params = useParams<{ id: string }>();
-    const router = useRouter();
     const { data, isLoading } = useQuery({ queryKey: queryKeys.payments.detail(params.id), queryFn: () => getPayment(params.id) });
     const payment = data?.data;
 
     if (isLoading) {
         return (
             <div className="max-w-md mx-auto space-y-4">
-                <Skeleton className="h-8 w-32 skeleton-shimmer" />
+                <BackButton />
                 <Skeleton className="h-64 w-full skeleton-shimmer" />
             </div>
         );
@@ -27,18 +27,17 @@ export default function PaymentReceiptPage() {
     if (!payment) return null;
 
     return (
-        <div className="max-w-md mx-auto space-y-6">
-            <Button variant="ghost" size="sm" onClick={() => router.back()} className="gap-1 -ml-2">
-                <ArrowLeft className="h-4 w-4" />
-                Retour
-            </Button>
-
-            <div className="text-center space-y-1">
-                <p className="text-3xl font-extrabold text-foreground">{payment.totalAmount.toLocaleString("fr-FR")} F</p>
-                <p className="text-sm text-muted-foreground">Versement enregistré par {payment.recordedBy.fullName}</p>
+        <PageTransition className="max-w-md mx-auto space-y-6">
+            <div className="stagger-item">
+                <BackButton />
             </div>
 
-            <div className="rounded-xl border border-border bg-card/50 divide-y divide-border overflow-hidden">
+            <div className="balance-card p-6 text-center stagger-item">
+                <p className="relative z-10 text-3xl font-extrabold text-foreground">{payment.totalAmount.toLocaleString("fr-FR")} F</p>
+                <p className="relative z-10 mt-1 text-sm text-muted-foreground">Versement enregistré par {payment.recordedBy.fullName}</p>
+            </div>
+
+            <div className="rounded-xl border border-border bg-card/50 divide-y divide-border overflow-hidden stagger-item">
                 <Row label="Cotisation" value={`${payment.amountCotisation.toLocaleString("fr-FR")} F`} />
                 {payment.amountFee > 0 && <Row label="Frais" value={`${payment.amountFee.toLocaleString("fr-FR")} F`} />}
                 <Row
@@ -53,7 +52,7 @@ export default function PaymentReceiptPage() {
                 {payment.note && <Row label="Note" value={payment.note} />}
                 <Row label="ID de transaction" value={<span className="text-xs font-mono">{payment.id}</span>} />
             </div>
-        </div>
+        </PageTransition>
     );
 }
 

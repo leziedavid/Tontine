@@ -2,11 +2,13 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { LayoutDashboard, Building2, Wallet, Gift, Bell, Settings } from "lucide-react";
+import { LayoutDashboard, Building2, ShieldCheck, Wallet, PiggyBank, Gift, Bell, Settings } from "lucide-react";
 import { isAuthenticated } from "@/lib/auth";
 import { useAuthStore } from "@/store/authStore";
 import DashboardShell from "@/components/layout/DashboardShell";
 import { Skeleton } from "@/components/ui/skeleton";
+import { InstallPWA } from "@/components/pwa/InstallPWA";
+import { useGeolocationSync } from "@/hooks/useGeolocationSync";
 import type { NavItem } from "@/components/layout/SidebarContent";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -19,13 +21,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
     // "Associations" n'a de sens que pour un utilisateur qui préside ou gère au moins une
     // association/tontine (un simple MEMBRE consulte les siennes via son dashboard/ses
-    // paiements, pas via un écran de gestion) — SUPER_ADMIN les voit toutes par défaut.
-    const hasManagementRole =
-        useAuthStore((s) => s.user?.role) === "SUPER_ADMIN" ||
-        Object.values(associationRoles).some((r) => r === "PRESIDENT" || r === "GESTIONNAIRE");
+    // paiements, pas via un écran de gestion). Le SUPER_ADMIN, lui, ne gère jamais le
+    // fonctionnement interne d'une tontine — il obtient "Administration" à la place
+    // (supervision plateforme uniquement, voir /admin).
+    const isSuperAdmin = useAuthStore((s) => s.user?.role) === "SUPER_ADMIN";
+    const hasManagementRole = Object.values(associationRoles).some((r) => r === "PRESIDENT" || r === "GESTIONNAIRE");
 
     const navItems: NavItem[] = [
         { label: "Tableau de bord", href: "/dashboard", icon: LayoutDashboard },
+        { label: "Mon wallet", href: "/wallet", icon: PiggyBank },
+        ...(isSuperAdmin ? [{ label: "Administration", href: "/admin", icon: ShieldCheck }] : []),
         ...(hasManagementRole ? [{ label: "Associations", href: "/associations", icon: Building2 }] : []),
         { label: "Paiements", href: "/payments", icon: Wallet },
         { label: "Cagnottes", href: "/payouts", icon: Gift },
@@ -45,6 +50,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
+    // Ne démarre qu'une fois l'utilisateur authentifié confirmé (checked) — jamais avant,
+    // pour ne pas déclencher le prompt navigateur pendant la redirection vers /auth/login.
+    useGeolocationSync(checked);
+
     if (!checked || hydrating) {
         return (
             <div className="min-h-screen flex items-center justify-center bg-background p-6">
@@ -57,5 +66,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         );
     }
 
-    return <DashboardShell navItems={navItems}>{children}</DashboardShell>;
+    return (
+        <DashboardShell navItems={navItems}>
+            {children}
+            <InstallPWA />
+        </DashboardShell>
+    );
 }

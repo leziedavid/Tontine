@@ -1,13 +1,44 @@
 "use client";
 
-import type { ElementType } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { Building2, Users, Wallet, Gift, Landmark, Coins, Receipt, History } from "lucide-react";
+import { Building2, Users, Gift, Landmark, Receipt, ArrowUpRight, Building, TrendingUp, PieChart, ListChecks, BarChart3 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { BalanceCard } from "@/components/ui/balance-card";
+import { StatTile } from "@/components/ui/stat-tile";
+import { TransactionRow } from "@/components/ui/transaction-row";
+import { SectionHeader } from "@/components/ui/section-header";
+import { PageTransition } from "@/components/ui/page-transition";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsList, TabsTrigger, TabsContent, TabsIconList, type TabIconItem } from "@/components/ui/tabs";
+import BackButton from "@/components/ui/back-button";
 import { getDashboardSummary } from "@/lib/api";
 import { queryKeys } from "@/lib/queryKeys";
 import { SuperAdminDashboard, ManagerDashboard, MemberDashboard } from "@/types/interface";
+import {
+    CollectionsAreaChart,
+    DistributionPieChart,
+    DistributionBarChart,
+    ContributionsGroupedBarChart,
+} from "@/components/dashboard/charts";
+
+// Icônes mobiles des tabs de graphiques — mêmes value que les TabsTrigger desktop de chaque
+// vue ci-dessous, purement présentation (voir TabsIconList dans components/ui/tabs.tsx).
+const superAdminChartTabIcons: TabIconItem[] = [
+    { value: "evolution", label: "Évolution", icon: TrendingUp },
+    { value: "par-association", label: "Cotisations", icon: PieChart },
+    { value: "membres", label: "Membres", icon: Users },
+    { value: "statut", label: "Statut", icon: ListChecks },
+];
+const managerChartTabIcons: TabIconItem[] = [
+    { value: "evolution", label: "Évolution", icon: TrendingUp },
+    { value: "par-tontine", label: "Cotisations", icon: BarChart3 },
+    { value: "membres", label: "Membres", icon: Users },
+];
+const memberChartTabIcons: TabIconItem[] = [
+    { value: "evolution", label: "Versements", icon: TrendingUp },
+    { value: "par-tontine", label: "Par tontine", icon: PieChart },
+];
 
 export default function DashboardPage() {
     const { data, isLoading } = useQuery({ queryKey: queryKeys.dashboard.summary, queryFn: () => getDashboardSummary() });
@@ -15,10 +46,13 @@ export default function DashboardPage() {
 
     if (isLoading || !summary) {
         return (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {Array.from({ length: 4 }).map((_, i) => (
-                    <Skeleton key={i} className="h-28 w-full skeleton-shimmer" />
-                ))}
+            <div className="space-y-4">
+                <Skeleton className="h-40 w-full rounded-3xl skeleton-shimmer" />
+                <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
+                    {Array.from({ length: 4 }).map((_, i) => (
+                        <Skeleton key={i} className="h-24 w-full rounded-2xl skeleton-shimmer" />
+                    ))}
+                </div>
             </div>
         );
     }
@@ -28,54 +62,84 @@ export default function DashboardPage() {
     return <MemberView summary={summary} />;
 }
 
-function StatCard({ label, value, icon: Icon }: { label: string; value: string | number; icon: ElementType }) {
-    return (
-        <div className="rounded-xl border border-border bg-card/50 p-5 flex items-center gap-4 hover-lift">
-            <div className="h-10 w-10 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                <Icon className="h-5 w-5" />
-            </div>
-            <div>
-                <p className="text-xl font-extrabold text-foreground">{value}</p>
-                <p className="text-xs text-muted-foreground">{label}</p>
-            </div>
-        </div>
-    );
-}
-
 function SuperAdminView({ summary }: { summary: SuperAdminDashboard }) {
     const { stats } = summary;
     return (
-        <div className="space-y-6">
-            <h1 className="text-2xl font-bold text-foreground">Vue d&apos;ensemble</h1>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <StatCard label="Associations" value={stats.totalAssociations} icon={Building2} />
-                <StatCard label="Tontines" value={stats.totalGroups} icon={Landmark} />
-                <StatCard label="Tontines actives" value={stats.activeGroups} icon={Gift} />
-                <StatCard label="Membres" value={stats.totalMembers} icon={Users} />
-                <StatCard label="Total collecté" value={`${stats.totalCollected.toLocaleString("fr-FR")} F`} icon={Coins} />
+        <PageTransition className="space-y-6 pb-safe md:pb-0">
+            <div className="flex items-center gap-3 stagger-item">
+                <BackButton />
+                <h1 className="text-2xl font-bold text-foreground">Vue d&apos;ensemble</h1>
             </div>
-        </div>
+            <BalanceCard
+                className="stagger-item"
+                label="Total collecté sur la plateforme"
+                value={`${stats.totalCollected.toLocaleString("fr-FR")} F`}
+                sublabel="Toutes associations confondues"
+            />
+            <div className="grid gap-3 sm:gap-4 grid-cols-2 lg:grid-cols-4 stagger-item">
+                <StatTile label="Associations" value={stats.totalAssociations} icon={Building2} />
+                <StatTile label="Tontines" value={stats.totalGroups} icon={Landmark} />
+                <StatTile label="Tontines actives" value={stats.activeGroups} icon={Gift} tone="positive" />
+                <StatTile label="Membres" value={stats.totalMembers} icon={Users} />
+            </div>
+
+            <Card className="stagger-item">
+                <CardHeader>
+                    <CardTitle className="text-base">Statistiques de la plateforme</CardTitle>
+                </CardHeader>
+                <CardContent>
+                    <Tabs defaultValue="evolution">
+                        <TabsIconList items={superAdminChartTabIcons} />
+                        <TabsList className="hidden md:flex">
+                            <TabsTrigger value="evolution">Évolution</TabsTrigger>
+                            <TabsTrigger value="par-association">Cotisations / association</TabsTrigger>
+                            <TabsTrigger value="membres">Membres / association</TabsTrigger>
+                            <TabsTrigger value="statut">Statut des tontines</TabsTrigger>
+                        </TabsList>
+                        <TabsContent value="evolution">
+                            <CollectionsAreaChart data={summary.charts.collectionsOverTime} />
+                        </TabsContent>
+                        <TabsContent value="par-association">
+                            <DistributionPieChart data={summary.charts.associationsDistribution} />
+                        </TabsContent>
+                        <TabsContent value="membres">
+                            <DistributionBarChart data={summary.charts.membersByAssociation} />
+                        </TabsContent>
+                        <TabsContent value="statut">
+                            <DistributionPieChart data={summary.charts.tontinesStatus} />
+                        </TabsContent>
+                    </Tabs>
+                </CardContent>
+            </Card>
+        </PageTransition>
     );
 }
 
 function ManagerView({ summary }: { summary: ManagerDashboard }) {
     const { stats, groups } = summary;
     return (
-        <div className="space-y-6">
-            <h1 className="text-2xl font-bold text-foreground">Vue d&apos;ensemble</h1>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <StatCard label="Tontines actives" value={stats.activeTontines} icon={Landmark} />
-                <StatCard label="Membres" value={stats.totalMembers} icon={Users} />
-                <StatCard label="Cotisations attendues" value={`${stats.cotisationsAttendues.toLocaleString("fr-FR")} F`} icon={Receipt} />
-                <StatCard label="Cotisations reçues" value={`${stats.cotisationsRecues.toLocaleString("fr-FR")} F`} icon={Wallet} />
-                <StatCard label="Cagnottes à distribuer" value={stats.cagnottesADistribuer} icon={Gift} />
+        <PageTransition className="space-y-6 pb-safe md:pb-0">
+            <div className="flex items-center gap-3 stagger-item">
+                <BackButton />
+                <h1 className="text-2xl font-bold text-foreground">Vue d&apos;ensemble</h1>
+            </div>
+            <BalanceCard
+                className="stagger-item"
+                label="Cotisations reçues"
+                value={`${stats.cotisationsRecues.toLocaleString("fr-FR")} F`}
+                sublabel={`${stats.cotisationsAttendues.toLocaleString("fr-FR")} F attendues au total sur les tours en cours`}
+            />
+            <div className="grid gap-3 sm:gap-4 grid-cols-2 lg:grid-cols-3 stagger-item">
+                <StatTile label="Tontines actives" value={stats.activeTontines} icon={Landmark} />
+                <StatTile label="Membres" value={stats.totalMembers} icon={Users} />
+                <StatTile label="Cagnottes à distribuer" value={stats.cagnottesADistribuer} icon={Gift} tone={stats.cagnottesADistribuer > 0 ? "positive" : "default"} />
             </div>
 
-            <div>
-                <h2 className="text-lg font-bold text-foreground mb-3">Mes tontines</h2>
+            <div className="stagger-item">
+                <SectionHeader title="Mes tontines" />
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     {groups.map((g) => (
-                        <Link key={g.id} href={`/groups/${g.id}/rounds`} className="rounded-xl border border-border bg-card/50 p-4 hover-lift block">
+                        <Link key={g.id} href={`/groups/${g.id}/rounds`} className="rounded-2xl border border-border bg-card/50 p-4 hover-lift block">
                             <p className="font-bold text-foreground">{g.name}</p>
                             <p className="text-xs text-muted-foreground mt-1">
                                 {g.memberCount} membre{g.memberCount > 1 ? "s" : ""} · {g.openRounds} round{g.openRounds > 1 ? "s" : ""} en cours
@@ -85,26 +149,56 @@ function ManagerView({ summary }: { summary: ManagerDashboard }) {
                     {groups.length === 0 && <p className="text-sm text-muted-foreground">Aucune tontine pour l&apos;instant.</p>}
                 </div>
             </div>
-        </div>
+
+            {groups.length > 0 && (
+                <Card className="stagger-item">
+                    <CardHeader>
+                        <CardTitle className="text-base">Statistiques</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <Tabs defaultValue="evolution">
+                            <TabsIconList items={managerChartTabIcons} />
+                            <TabsList className="hidden md:flex">
+                                <TabsTrigger value="evolution">Évolution</TabsTrigger>
+                                <TabsTrigger value="par-tontine">Cotisations / tontine</TabsTrigger>
+                                <TabsTrigger value="membres">Membres / tontine</TabsTrigger>
+                            </TabsList>
+                            <TabsContent value="evolution">
+                                <CollectionsAreaChart data={summary.charts.collectionsOverTime} />
+                            </TabsContent>
+                            <TabsContent value="par-tontine">
+                                <ContributionsGroupedBarChart data={summary.charts.contributionsByTontine} />
+                            </TabsContent>
+                            <TabsContent value="membres">
+                                <DistributionBarChart data={summary.charts.membersByTontine} />
+                            </TabsContent>
+                        </Tabs>
+                    </CardContent>
+                </Card>
+            )}
+        </PageTransition>
     );
 }
 
 const quickActions = [
-    { label: "Mes cotisations", href: "/payments", icon: Receipt, bg: "bg-blue-500/10 text-blue-600 dark:text-blue-400" },
-    { label: "Historique", href: "/payments", icon: History, bg: "bg-amber-500/10 text-amber-600 dark:text-amber-400" },
+    { label: "Mon wallet", href: "/wallet", icon: ArrowUpRight, bg: "bg-primary/10 text-primary" },
     { label: "Mes cagnottes", href: "/payouts", icon: Gift, bg: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" },
-    { label: "Associations", href: "/associations", icon: Building2, bg: "bg-purple-500/10 text-purple-600 dark:text-purple-400" },
+    { label: "Cotisations", href: "/payments", icon: Receipt, bg: "bg-blue-500/10 text-blue-600 dark:text-blue-400" },
+    { label: "Associations", href: "/associations", icon: Building, bg: "bg-purple-500/10 text-purple-600 dark:text-purple-400" },
 ];
 
 function MemberView({ summary }: { summary: MemberDashboard }) {
     return (
-        <div className="space-y-8">
-            <h1 className="text-2xl font-bold text-foreground">Mon espace</h1>
+        <PageTransition className="space-y-8 pb-safe md:pb-0">
+            <div className="flex items-center gap-3 stagger-item">
+                <BackButton />
+                <h1 className="text-2xl font-bold text-foreground">Mon espace</h1>
+            </div>
 
             {/* Grille d'actions rapides — inspirée de l'appli wallet mobile fournie en référence */}
-            <div className="grid grid-cols-4 gap-3">
+            <div className="grid grid-cols-4 gap-3 stagger-item">
                 {quickActions.map((a) => (
-                    <Link key={a.label} href={a.href} className="flex flex-col items-center gap-2 text-center">
+                    <Link key={a.label} href={a.href} className="flex flex-col items-center gap-2 text-center active:scale-95 transition-transform">
                         <div className={`h-14 w-14 rounded-full flex items-center justify-center ${a.bg}`}>
                             <a.icon className="h-6 w-6" />
                         </div>
@@ -114,11 +208,11 @@ function MemberView({ summary }: { summary: MemberDashboard }) {
             </div>
 
             {summary.openContributions.length > 0 && (
-                <div>
-                    <h2 className="text-lg font-bold text-foreground mb-3">Prochaines cotisations</h2>
+                <div className="stagger-item">
+                    <SectionHeader title="Prochaines cotisations" />
                     <div className="space-y-2">
                         {summary.openContributions.map((c) => (
-                            <div key={c.id} className="rounded-lg border border-border bg-card/50 p-4 flex items-center justify-between">
+                            <div key={c.id} className="rounded-2xl border border-border bg-card/50 p-4 sm:p-5 flex items-center justify-between hover-lift">
                                 <div>
                                     <p className="font-semibold text-foreground">{c.round.group.name}</p>
                                     <p className="text-xs text-muted-foreground">Round {c.round.roundNumber} · {new Date(c.round.scheduledDate).toLocaleDateString("fr-FR")}</p>
@@ -134,22 +228,46 @@ function MemberView({ summary }: { summary: MemberDashboard }) {
             )}
 
             {summary.recentPayments.length > 0 && (
-                <div>
-                    <h2 className="text-lg font-bold text-foreground mb-3">Derniers versements</h2>
-                    <div className="rounded-lg border border-border divide-y divide-border overflow-hidden">
+                <div className="stagger-item">
+                    <SectionHeader title="Derniers versements" action={{ label: "Voir tout", href: "/wallet" }} />
+                    <div className="rounded-2xl border border-border divide-y divide-border overflow-hidden">
                         {summary.recentPayments.map((p) => (
-                            <div key={p.id} className="flex items-center justify-between px-4 py-3">
-                                <span className="text-sm text-muted-foreground">{new Date(p.paidAt).toLocaleDateString("fr-FR")}</span>
-                                <span className="text-sm font-bold text-primary">+{p.totalAmount.toLocaleString("fr-FR")} F</span>
-                            </div>
+                            <TransactionRow key={p.id} icon={Receipt} title="Cotisation" amount={p.totalAmount} date={p.paidAt} direction="out" />
                         ))}
                     </div>
                 </div>
             )}
 
             {summary.openContributions.length === 0 && summary.recentPayments.length === 0 && (
-                <p className="text-sm text-muted-foreground">Vous n&apos;avez pas encore rejoint de tontine.</p>
+                <p className="text-sm text-muted-foreground stagger-item">Vous n&apos;avez pas encore rejoint de tontine.</p>
             )}
-        </div>
+
+            {summary.charts.paymentsOverTime.some((p) => p.amount > 0) && (
+                <Card className="stagger-item">
+                    <CardHeader>
+                        <CardTitle className="text-base">Mon activité</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        {summary.charts.contributionsByTontine.length > 1 ? (
+                            <Tabs defaultValue="evolution">
+                                <TabsIconList items={memberChartTabIcons} />
+                                <TabsList className="hidden md:flex">
+                                    <TabsTrigger value="evolution">Mes versements</TabsTrigger>
+                                    <TabsTrigger value="par-tontine">Par tontine</TabsTrigger>
+                                </TabsList>
+                                <TabsContent value="evolution">
+                                    <CollectionsAreaChart data={summary.charts.paymentsOverTime} />
+                                </TabsContent>
+                                <TabsContent value="par-tontine">
+                                    <DistributionPieChart data={summary.charts.contributionsByTontine} />
+                                </TabsContent>
+                            </Tabs>
+                        ) : (
+                            <CollectionsAreaChart data={summary.charts.paymentsOverTime} />
+                        )}
+                    </CardContent>
+                </Card>
+            )}
+        </PageTransition>
     );
 }
