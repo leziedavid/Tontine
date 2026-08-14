@@ -380,5 +380,6 @@ export interface WalletTransaction {
     date: string;
     groupName: string;
     memberName: string;
+    memberPhone: string | null;
     note: string | null;
 }

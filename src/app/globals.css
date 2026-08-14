@@ -56,6 +56,17 @@
 
   /* Skeleton shimmer highlight — voir .skeleton-shimmer plus bas */
   --shimmer-highlight: rgba(255, 255, 255, 0.8);
+
+  /* Chrome mobile "hero" (header + bottom nav flottante) — vert émeraude profond, volontairement
+     fixe (identique clair/sombre) : c'est un bloc de marque, pas une surface qui doit suivre le
+     thème, exactement comme --balance-glow reste posé sur --card quel que soit le thème.
+     Uniquement consommé par les composants sous md:hidden (MobileHeroHeader, MobileBottomNav,
+     .balance-card en dessous de md) — n'affecte jamais le desktop. */
+  --mobile-hero-from: #16493a;
+  --mobile-hero-to: #0a2318;
+  --mobile-hero-gradient: radial-gradient(120% 140% at 0% 0%, #1f6b52 0%, transparent 55%),
+    linear-gradient(160deg, var(--mobile-hero-from) 0%, var(--mobile-hero-to) 100%);
+  --mobile-nav-bg: #0b2119;
 }
 
 @theme inline {
@@ -290,5 +301,32 @@
 
   .pt-safe {
     padding-top: env(safe-area-inset-top);
+  }
+
+  /* Même rôle que .pb-safe mais dimensionné pour la bottom nav flottante mobile (hauteur de la
+     pilule + son décollement du bord + marge de respiration) — évite que le dernier élément
+     d'une liste ne se retrouve caché dessous. Desktop n'a pas de bottom nav : jamais utilisée
+     hors de contextes md:hidden. */
+  .pb-safe-nav {
+    padding-bottom: calc(env(safe-area-inset-bottom) + 6.5rem);
+  }
+}
+
+@layer components {
+  /* Bloc de marque "hero" mobile (header, balance-card <md) — vert émeraude profond fixe,
+     coins généreux, glow radial. Voir --mobile-hero-gradient (:root) pour la justification du
+     ton fixe indépendant du thème clair/sombre. */
+  .mobile-hero {
+    background-image: var(--mobile-hero-gradient);
+    background-color: var(--mobile-hero-from);
+    color: #fdfdfb;
+  }
+
+  /* Pilule de navigation flottante mobile — même famille visuelle que .mobile-hero (vert
+     profond) mais volontairement plus sombre/opaque pour rester lisible par-dessus n'importe
+     quel contenu de page en scrollant dessous. */
+  .mobile-nav-pill {
+    background-color: var(--mobile-nav-bg);
+    box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.2);
   }
 }

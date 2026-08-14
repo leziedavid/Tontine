@@ -1,5 +1,8 @@
+"use client";
+
 import type { ElementType } from "react";
 import { cn } from "@/lib/utils";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 const toneClass: Record<"default" | "positive" | "negative", string> = {
     default: "bg-primary/10 text-primary",
@@ -10,6 +13,9 @@ const toneClass: Record<"default" | "positive" | "negative", string> = {
 /**
  * Tuile stat générique (icône + valeur + label) — remplace les `StatCard` dupliquées
  * localement dans plusieurs pages par un composant partagé unique.
+ * Mobile : icône en carré arrondi (plutôt que cercle) + carte plus généreuse, même famille
+ * visuelle que les tuiles "Categories" du dashboard (voir CategoryTile) sans perdre le chiffre
+ * mis en avant qui distingue une stat d'un simple lien de navigation.
  */
 export function StatTile({
     label,
@@ -24,9 +30,23 @@ export function StatTile({
     tone?: "default" | "positive" | "negative";
     className?: string;
 }) {
+    const isMobile = useIsMobile();
+
     return (
-        <div className={cn("rounded-2xl border border-border bg-card/50 p-4 sm:p-5 flex items-center gap-3 sm:gap-4 hover-lift", className)}>
-            <div className={cn("h-10 w-10 rounded-full flex items-center justify-center shrink-0", toneClass[tone])}>
+        <div
+            className={cn(
+                "flex items-center gap-3 border border-border bg-card/50 hover-lift sm:gap-4 sm:p-5",
+                isMobile ? "rounded-2xl p-4 shadow-sm shadow-black/5" : "rounded-2xl p-4",
+                className
+            )}
+        >
+            <div
+                className={cn(
+                    "flex shrink-0 items-center justify-center",
+                    isMobile ? "h-11 w-11 rounded-xl" : "h-10 w-10 rounded-full",
+                    toneClass[tone]
+                )}
+            >
                 <Icon className="h-5 w-5" />
             </div>
             <div className="min-w-0">

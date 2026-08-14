@@ -12,8 +12,10 @@ import { PageTransition } from "@/components/ui/page-transition";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent, TabsIconList, type TabIconItem } from "@/components/ui/tabs";
 import BackButton from "@/components/ui/back-button";
-import { getDashboardSummary } from "@/lib/api";
+import { CategoryTile } from "@/components/dashboard/category-tile";
+import { getDashboardSummary, getMyWallet } from "@/lib/api";
 import { queryKeys } from "@/lib/queryKeys";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { SuperAdminDashboard, ManagerDashboard, MemberDashboard } from "@/types/interface";
 import {
     CollectionsAreaChart,
@@ -188,15 +190,42 @@ const quickActions = [
 ];
 
 function MemberView({ summary }: { summary: MemberDashboard }) {
+    const isMobile = useIsMobile();
+
+    // Solde wallet — uniquement pour le hero mobile (voir plus bas) ; le dashboard desktop n'a
+    // jamais affiché de solde ici (c'est le rôle de /wallet), on ne l'y ajoute pas non plus.
+    const { data: walletData } = useQuery({
+        queryKey: queryKeys.wallet.mine,
+        queryFn: () => getMyWallet(),
+        enabled: isMobile,
+    });
+    const wallet = walletData?.data;
+
     return (
         <PageTransition className="space-y-8 pb-safe md:pb-0">
-            <div className="flex items-center gap-3 stagger-item">
+            <div className="hidden items-center gap-3 stagger-item md:flex">
                 <BackButton />
                 <h1 className="text-2xl font-bold text-foreground">Mon espace</h1>
             </div>
 
-            {/* Grille d'actions rapides — inspirée de l'appli wallet mobile fournie en référence */}
-            <div className="grid grid-cols-4 gap-3 stagger-item">
+            {/* Hero solde — mobile uniquement, prolonge visuellement MobileHeroHeader (même
+                dégradé vert via BalanceCard en isMobile). */}
+            <div className="md:hidden stagger-item">
+                {wallet ? (
+                    <BalanceCard label="Solde net" value={`${wallet.balance >= 0 ? "+" : ""}${wallet.balance.toLocaleString("fr-FR")} F`} sublabel="Toutes tontines confondues" />
+                ) : (
+                    <Skeleton className="h-32 w-full rounded-3xl skeleton-shimmer" />
+                )}
+            </div>
+
+            {/* Grille d'actions rapides — mobile : tuiles "Categories" (voir CategoryTile) ;
+                desktop : rendu original en icônes rondes, strictement inchangé. */}
+            <div className="grid grid-cols-4 gap-3 stagger-item md:hidden">
+                {quickActions.map((a) => (
+                    <CategoryTile key={a.label} label={a.label} href={a.href} icon={a.icon} />
+                ))}
+            </div>
+            <div className="hidden grid-cols-4 gap-3 stagger-item md:grid">
                 {quickActions.map((a) => (
                     <Link key={a.label} href={a.href} className="flex flex-col items-center gap-2 text-center active:scale-95 transition-transform">
                         <div className={`h-14 w-14 rounded-full flex items-center justify-center ${a.bg}`}>
@@ -210,7 +239,41 @@ function MemberView({ summary }: { summary: MemberDashboard }) {
             {summary.openContributions.length > 0 && (
                 <div className="stagger-item">
                     <SectionHeader title="Prochaines cotisations" />
-                    <div className="space-y-2">
+
+                    {/* Mobile : cartes façon "deals" horizontales, avec barre de progression. */}
+                    <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 md:hidden">
+                        {summary.openContributions.map((c) => {
+                            const pct = c.amountDue > 0 ? Math.min(100, Math.round((c.amountPaid / c.amountDue) * 100)) : 0;
+                            return (
+                                <div key={c.id} className="w-[78%] max-w-xs shrink-0 snap-start rounded-3xl border border-border bg-card p-5 shadow-sm shadow-black/5">
+                                    <p className="truncate font-bold text-foreground">{c.round.group.name}</p>
+                                    <p className="text-xs text-muted-foreground">Round {c.round.roundNumber} · Cotisation</p>
+                                    <div className="mt-4 grid grid-cols-3 gap-2 text-xs">
+                                        <div>
+                                            <p className="text-muted-foreground">Payé</p>
+                                            <p className="font-bold text-foreground">{c.amountPaid.toLocaleString("fr-FR")} F</p>
+                                        </div>
+                                        <div>
+                                            <p className="text-muted-foreground">Restant</p>
+                                            <p className="font-bold text-foreground">{(c.amountDue - c.amountPaid).toLocaleString("fr-FR")} F</p>
+                                        </div>
+                                        <div>
+                                            <p className="text-muted-foreground">Échéance</p>
+                                            <p className="font-bold text-foreground">
+                                                {new Date(c.round.scheduledDate).toLocaleDateString("fr-FR", { day: "2-digit", month: "short" })}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-muted">
+                                        <div className="h-full rounded-full bg-gradient-to-r from-lime-400 to-emerald-500" style={{ width: `${pct}%` }} />
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+
+                    {/* Desktop : liste verticale originale, inchangée. */}
+                    <div className="hidden space-y-2 md:block">
                         {summary.openContributions.map((c) => (
                             <div key={c.id} className="rounded-2xl border border-border bg-card/50 p-4 sm:p-5 flex items-center justify-between hover-lift">
                                 <div>

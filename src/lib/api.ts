@@ -266,6 +266,67 @@ export const createAssociationMemberAccount = async (
     return await response.json();
 };
 
+export interface BulkCreateRowError {
+    index: number;
+    phone: string;
+    message: string;
+}
+
+// Réponse de l'endpoint bulk : soit tout est créé (data), soit rien ne l'est et le détail des
+// lignes invalides est renvoyé (errors) — le backend valide tout avant de créer quoi que ce
+// soit, pour éviter les créations partielles.
+export interface BulkCreateMembersResponse {
+    statusCode: number;
+    message: string;
+    data?: AssociationMemberWithUser[];
+    errors?: BulkCreateRowError[];
+}
+
+// Création en masse (saisie manuelle multiple ou import CSV/Excel) — même DTO que
+// createAssociationMemberAccount, répété pour chaque ligne.
+export const createAssociationMembersBulk = async (
+    associationId: string,
+    members: (CreateAssociationUserPayload & { groupId?: string })[],
+): Promise<BulkCreateMembersResponse> => {
+    const response = await secureFetch(`${getBaseUrl()}/associations/${associationId}/members/bulk`, {
+        method: 'POST',
+        body: JSON.stringify({ members }),
+    });
+    return await response.json();
+};
+
+export interface MemberImportRowError {
+    row: number;
+    message: string;
+}
+
+// Réponse de l'import CSV/Excel : mêmes règles que le bulk JSON (tout ou rien), avec des
+// erreurs indexées par numéro de ligne du fichier plutôt que par index de tableau.
+export interface ImportMembersResponse {
+    statusCode: number;
+    message: string;
+    data?: AssociationMemberWithUser[];
+    errors?: MemberImportRowError[];
+}
+
+// Import CSV/Excel : le frontend envoie uniquement le fichier brut (+ groupe optionnel) en
+// multipart — tout le parsing et la validation se font côté backend (voir
+// AssociationsService.importMembersFromFile), rien n'est traité côté client.
+export const importAssociationMembersFile = async (
+    associationId: string,
+    file: File,
+    groupId?: string,
+): Promise<ImportMembersResponse> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (groupId) formData.append('groupId', groupId);
+    const response = await secureFetch(`${getBaseUrl()}/associations/${associationId}/members/import`, {
+        method: 'POST',
+        body: formData,
+    });
+    return await response.json();
+};
+
 export const updateAssociationMemberProfile = async (
     associationId: string,
     memberId: string,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
@@ -30,6 +30,9 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { GenericTable } from "@/components/ui/table/table";
 import { InputPhone } from "@/components/ui/InputPhone";
+import { CreateMemberChoiceDialog } from "@/components/associations/create-member-choice-dialog";
+import { BulkAddMembersSheet } from "@/components/associations/bulk-add-members-sheet";
+import { ImportMembersSheet } from "@/components/associations/import-members-sheet";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { usePaginationParams } from "@/hooks/usePaginationParams";
 import { useDebounce } from "@/hooks/useDebounce";
@@ -51,7 +54,7 @@ import {
     getAssociationWalletTransactions,
 } from "@/lib/api";
 import { queryKeys } from "@/lib/queryKeys";
-import { Association, AssociationMemberWithUser, AssociationRole, Group, InvitationWithRelations } from "@/types/interface";
+import { Association, AssociationMemberWithUser, AssociationRole, Group, InvitationWithRelations, WalletTransaction } from "@/types/interface";
 
 const roleLabel: Record<string, string> = { PRESIDENT: "Président", GESTIONNAIRE: "Gestionnaire", MEMBRE: "Membre" };
 const PAGE_SIZE = 10;
@@ -90,6 +93,9 @@ export default function AssociationDetailPage() {
     const [groupSheetOpen, setGroupSheetOpen] = useState(false);
     const [managerSheetOpen, setManagerSheetOpen] = useState(false);
     const [memberCreateSheetOpen, setMemberCreateSheetOpen] = useState(false);
+    const [createChoiceOpen, setCreateChoiceOpen] = useState(false);
+    const [bulkAddOpen, setBulkAddOpen] = useState(false);
+    const [importMembersOpen, setImportMembersOpen] = useState(false);
     const [invitationSheetOpen, setInvitationSheetOpen] = useState(false);
     const [editingMember, setEditingMember] = useState<AssociationMemberWithUser | null>(null);
     const [roleEditMember, setRoleEditMember] = useState<AssociationMemberWithUser | null>(null);
@@ -563,13 +569,29 @@ export default function AssociationDetailPage() {
                                 </Sheet>
                             )}
 
+                            <Button variant="outline" onClick={() => setCreateChoiceOpen(true)}>
+                                <Plus className="h-4 w-4" />
+                                Créer un membre
+                            </Button>
+
+                            <CreateMemberChoiceDialog
+                                open={createChoiceOpen}
+                                onOpenChange={setCreateChoiceOpen}
+                                onChooseSingle={() => {
+                                    setCreateChoiceOpen(false);
+                                    setMemberCreateSheetOpen(true);
+                                }}
+                                onChooseBulk={() => {
+                                    setCreateChoiceOpen(false);
+                                    setBulkAddOpen(true);
+                                }}
+                                onChooseImport={() => {
+                                    setCreateChoiceOpen(false);
+                                    setImportMembersOpen(true);
+                                }}
+                            />
+
                             <Sheet open={memberCreateSheetOpen} onOpenChange={setMemberCreateSheetOpen}>
-                                <SheetTrigger asChild>
-                                    <Button variant="outline">
-                                        <Plus className="h-4 w-4" />
-                                        Créer un membre
-                                    </Button>
-                                </SheetTrigger>
                                 <SheetContent side={sheetSide}>
                                     <SheetHeader>
                                         <SheetTitle>Créer un membre</SheetTitle>
@@ -624,6 +646,21 @@ export default function AssociationDetailPage() {
                                     </form>
                                 </SheetContent>
                             </Sheet>
+
+                            <BulkAddMembersSheet
+                                associationId={associationId}
+                                open={bulkAddOpen}
+                                onOpenChange={setBulkAddOpen}
+                                groups={groups}
+                                sheetSide={sheetSide}
+                            />
+                            <ImportMembersSheet
+                                associationId={associationId}
+                                open={importMembersOpen}
+                                onOpenChange={setImportMembersOpen}
+                                groups={groups}
+                                sheetSide={sheetSide}
+                            />
 
                             {canManage && (
                                 <Sheet open={memberSheetOpen} onOpenChange={setMemberSheetOpen}>
@@ -1192,6 +1229,17 @@ function AssociationSettingsForm({ association, associationId }: { association: 
  */
 function AssociationWalletTab({ associationId, enabled }: { associationId: string; enabled: boolean }) {
     const txPagination = usePaginationParams("tx");
+    const [txSearchInput, setTxSearchInput] = useState(txPagination.query);
+    const debouncedTxSearch = useDebounce(txSearchInput, 400);
+    useEffect(() => {
+        if (debouncedTxSearch !== txPagination.query) txPagination.setQuery(debouncedTxSearch);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [debouncedTxSearch]);
+    useEffect(() => {
+        setTxSearchInput(txPagination.query);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [txPagination.query]);
+    const [selectedTransaction, setSelectedTransaction] = useState<WalletTransaction | null>(null);
 
     const { data: walletData, isLoading: walletLoading } = useQuery({
         queryKey: queryKeys.wallet.association(associationId),
@@ -1201,8 +1249,8 @@ function AssociationWalletTab({ associationId, enabled }: { associationId: strin
     const wallet = walletData?.data;
 
     const { data: txData, isLoading: txLoading } = useQuery({
-        queryKey: [...queryKeys.wallet.associationTransactions(associationId), txPagination.page],
-        queryFn: () => getAssociationWalletTransactions(associationId, { page: txPagination.page, limit: PAGE_SIZE }),
+        queryKey: [...queryKeys.wallet.associationTransactions(associationId), txPagination.page, txPagination.query],
+        queryFn: () => getAssociationWalletTransactions(associationId, { page: txPagination.page, limit: PAGE_SIZE, query: txPagination.query || undefined }),
         enabled,
     });
     const transactions = txData?.data?.data ?? [];
@@ -1238,6 +1286,15 @@ function AssociationWalletTab({ associationId, enabled }: { associationId: strin
 
             <div>
                 <SectionHeader title="Historique" />
+                <div className="relative mb-3">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                        placeholder="Rechercher par nom ou téléphone..."
+                        value={txSearchInput}
+                        onChange={(e) => setTxSearchInput(e.target.value)}
+                        className="pl-9"
+                    />
+                </div>
                 {txLoading ? (
                     <div className="space-y-2">
                         {Array.from({ length: 4 }).map((_, i) => (
@@ -1247,7 +1304,7 @@ function AssociationWalletTab({ associationId, enabled }: { associationId: strin
                 ) : transactions.length === 0 ? (
                     <div className="rounded-2xl border border-dashed border-border p-10 text-center text-muted-foreground">
                         <HistoryIcon className="h-8 w-8 mx-auto mb-2 opacity-40" />
-                        Aucune transaction pour l&apos;instant.
+                        {txPagination.query ? "Aucune transaction ne correspond à cette recherche." : "Aucune transaction pour l'instant."}
                     </div>
                 ) : (
                     <div className="rounded-2xl border border-border divide-y divide-border overflow-hidden">
@@ -1260,12 +1317,52 @@ function AssociationWalletTab({ associationId, enabled }: { associationId: strin
                                 amount={t.amount}
                                 date={t.date}
                                 direction={t.type === "IN" ? "in" : "out"}
+                                onClick={() => setSelectedTransaction(t)}
                             />
                         ))}
                     </div>
                 )}
                 <TablePagination page={txPagination.page} limit={PAGE_SIZE} total={txTotal} totalPages={txTotalPages} onPageChange={txPagination.setPage} />
             </div>
+
+            <Sheet open={!!selectedTransaction} onOpenChange={(open) => !open && setSelectedTransaction(null)}>
+                <SheetContent>
+                    {selectedTransaction && (
+                        <>
+                            <SheetHeader>
+                                <SheetTitle>{selectedTransaction.type === "IN" ? "Cotisation" : "Cagnotte versée"}</SheetTitle>
+                            </SheetHeader>
+                            <div className="px-4">
+                                <div className="rounded-lg border border-border bg-card/50 divide-y divide-border">
+                                    <WalletTxRow label="Membre" value={selectedTransaction.memberName} />
+                                    <WalletTxRow label="Téléphone" value={selectedTransaction.memberPhone || "—"} />
+                                    <WalletTxRow label="Tontine" value={selectedTransaction.groupName} />
+                                    <WalletTxRow
+                                        label="Montant"
+                                        value={
+                                            <span className={selectedTransaction.type === "IN" ? "text-emerald-600 dark:text-emerald-400" : "text-destructive"}>
+                                                {selectedTransaction.type === "IN" ? "+" : "-"}
+                                                {selectedTransaction.amount.toLocaleString("fr-FR")} F
+                                            </span>
+                                        }
+                                    />
+                                    <WalletTxRow label="Date" value={new Date(selectedTransaction.date).toLocaleString("fr-FR")} />
+                                    {selectedTransaction.note && <WalletTxRow label="Note" value={selectedTransaction.note} />}
+                                </div>
+                            </div>
+                        </>
+                    )}
+                </SheetContent>
+            </Sheet>
+        </div>
+    );
+}
+
+function WalletTxRow({ label, value }: { label: string; value: ReactNode }) {
+    return (
+        <div className="flex items-center justify-between gap-4 px-4 py-2.5 text-sm">
+            <span className="text-muted-foreground shrink-0">{label}</span>
+            <span className="font-semibold text-foreground text-right">{value}</span>
         </div>
     );
 }

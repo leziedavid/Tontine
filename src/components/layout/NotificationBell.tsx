@@ -13,7 +13,16 @@ import { getNotifications, markNotificationRead } from "@/lib/api";
  * l'ouverture (pas de websocket dans cette app, contrairement au backend de
  * référence) : suffisant pour un centre de notifications in-app basique.
  */
-export default function NotificationBell({ className, iconClassName }: { className?: string; iconClassName?: string }) {
+export default function NotificationBell({
+    className,
+    iconClassName,
+    tone = "default",
+}: {
+    className?: string;
+    iconClassName?: string;
+    /** "onDark" : posée sur mobile-hero (fond de marque toujours sombre) — cercle translucide blanc. */
+    tone?: "default" | "onDark";
+}) {
     const [notifications, setNotifications] = useState<Notification[]>([]);
     const [open, setOpen] = useState(false);
 
@@ -51,10 +60,12 @@ export default function NotificationBell({ className, iconClassName }: { classNa
         <div className={`relative ${className ?? ""}`}>
             <button
                 onClick={handleToggle}
-                className="relative bg-card border border-border p-2 rounded-full transition hover:scale-105 active:scale-95 flex items-center justify-center"
+                className={`relative p-2 rounded-full transition hover:scale-105 active:scale-95 flex items-center justify-center ${
+                    tone === "onDark" ? "bg-white/15 border border-white/10" : "bg-card border border-border"
+                }`}
                 aria-label="Notifications"
             >
-                <Bell className={iconClassName ?? "text-foreground w-5 h-5"} />
+                <Bell className={iconClassName ?? (tone === "onDark" ? "text-white w-5 h-5" : "text-foreground w-5 h-5")} />
                 {unreadCount > 0 && (
                     <span className="absolute -top-1 -right-1 inline-flex items-center justify-center px-1.5 py-0.5 text-[10px] font-bold text-white bg-destructive rounded-full border-2 border-background">
                         {unreadCount > 9 ? "9+" : unreadCount}
